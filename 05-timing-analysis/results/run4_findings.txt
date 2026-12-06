@@ -1,0 +1,88 @@
+Run 4 findings -- negative clock skew (SKEW = -0.5 ns), PERIOD = 10.0 ns
+=========================================================================
+
+THEORETICAL (face-value) PREDICTION
+------------------------------------
+Using the assignment's hold-check formula  tCQ_min + tPD_comb_min >= tH + |skew|
+applied to the most hold-vulnerable path FF0 -> FF1 (direct wire,
+tPD_comb = 0):
+    0.8  >=  0.4 + 0.5  =  0.9      -->  FALSE  (violated by 0.1 ns)
+Prediction: a small, localized $hold violation on FF0 -> FF1, ~0.1 ns deep.
+
+WHAT WAS ACTUALLY OBSERVED
+------------------------------------
+Compiling and running with -Ptb_timing_analysis.PERIOD=10.0
+-Ptb_timing_analysis.SKEW=-0.5 :
+
+1. Compilation produced NO warning or error of any kind (run4_skew_neg0p5_compile.log
+   is empty). In particular, no message about a negative delay constant.
+
+2. In the run log (run4_skew_neg0p5_run.log), clk_late takes the value 'x'
+   at t=0 and NEVER changes for the rest of the simulation:
+       $ grep -o "clk_late=." run4_skew_neg0p5_run.log | sort -u
+       clk_late=x
+   (clk_master / clk_early continue to toggle normally with PERIOD=10.)
+
+3. Consequence for the DUT: ff2 and ff3 (dff_timing instances clocked by
+   clk_late) are sensitive to "posedge clk_late". Since clk_late never
+   transitions (it is stuck at the constant 'x'), posedge clk_late never
+   fires after the initial async reset. ff2/ff3 therefore keep the value
+   written by the t=0 reset (q_int = 0) forever; q2 and q3 are permanently 0
+   (after settling to 0 at t = 0.8 ns via the tCQ delay).
+
+4. The EDGE-indexed Q sequence (see sweep_logs_skew-0.5/period_10.0.log)
+   diverges from the golden (SKEW=0) sequence starting at the very first
+   edge where q3 should become 1 (rel-edge 3: golden Q=1010, observed
+   Q=0010 -- bit 3 stuck at 0). The steady-state value is Q=0011 instead of
+   the golden Q=0111. The sweep at SKEW=-0.5 (sweep_results_skew-0.5.txt)
+   shows this same divergence at EVERY swept PERIOD (10.0 down to 0.8) --
+   the failure is structural / period-independent, not a marginal timing
+   effect.
+
+5. Sign-boundary check: re-running with SKEW=-0.1 and SKEW=-0.001 (PERIOD=10.0)
+   gives clk_late=x in both cases as well; SKEW=0.0 and SKEW=+0.3 both give
+   a normally toggling clk_late. So the behaviour is a hard discontinuity at
+   SKEW=0: ANY negative SKEW (regardless of magnitude) freezes clk_late at
+   'x', while SKEW>=0 behaves as documented.
+
+ROOT CAUSE
+------------------------------------
+clk_gen.v models skew with a non-blocking assignment and an explicit delay:
+    always @(master) late <= #(SKEW) master;   // transport delay
+With SKEW < 0, this becomes "late <= #(-0.5) master", i.e. Icarus Verilog is
+asked to schedule an update of `late` at (current_time + (-0.5)), which is
+in the past relative to the current simulation time. Icarus silently never
+schedules / never executes this assignment (no error, no warning), so `late`
+keeps its uninitialized value ('x', the default for a `reg` with no
+initializer) for the entire run.
+
+RECONCILING THEORY VS OBSERVATION
+------------------------------------
+The theoretical formula predicts a *small, local* 0.1 ns hold violation on
+one path (FF0 -> FF1). What actually happens is a *global, total* failure of
+the entire clk_late clock domain (ff2, ff3 frozen at reset value). The two
+are not contradictory -- they describe different things:
+  - The formula is a STATIC-TIMING abstraction that assumes clk_late is a
+    real, well-formed clock edge merely shifted by `skew` (positive or
+    negative) relative to clk_early. Under that abstraction, SKEW = -0.5 ns
+    is a small perturbation and the formula correctly flags FF0 -> FF1 as
+    the first path to lose hold margin.
+  - The actual RTL MODEL used to realize "skew" (a non-blocking assign with
+    a parametrised delay) cannot represent a negative delay at all in this
+    simulator -- it is not that clk_late arrives "0.5 ns early", it never
+    arrives a second time. This is a tooling/modelling limitation of the
+    given clk_gen.v, not a property of a real clock-tree with negative skew.
+  - In other words: the formula's prediction would be the right answer IF
+    clk_gen could produce a genuinely time-shifted clk_late for negative
+    SKEW. Because it cannot (in Icarus Verilog, with this RTL coding style),
+    the observed failure is far more severe than -- and of a different kind
+    than -- the formula's 0.1 ns hold-violation prediction.
+
+FIX
+------------------------------------
+clk_gen.v is a PROVIDED module and must not be modified. The fix applied at
+the configuration level is to avoid negative SKEW values: re-running with
+SKEW = 0.0 (PERIOD = 10.0, run5_fix_skew0.log) restores clk_late to a normal
+toggling waveform and reproduces the golden EDGE sequence exactly (see
+sweep_results_skew0.0.txt, PERIOD=10.0 -> PASS). This matches the
+assignment's explicitly allowed fix strategy of "changing the clock skew".
