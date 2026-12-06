@@ -1,0 +1,54 @@
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+.claude/
+*.swp
+
+# Simulation output (regenerate with the commands in each project README)
+*.vcd
+*.out
+*.vvp
+*.log
+transcript
+vsim.wdb
+work/
+*.mpf
+
+# Vivado
+*.runs/
+*.cache/
+*.sim/
+*.ip_user_files/
+*.hw/
+*.jou
+*.wdb
+*.bit
+
+# Quartus
+db/
+incremental_db/
+output_files/
+*.qws
+
+# Cadence / Synopsys
+xrun.history
+xcelium.d/
+INCA_libs/
+csrc/
+simv*
+ucli.key
+*.vpd
+*.fsdb
+DVEfiles/
+synout/
+*.ddc
+
+# LaTeX build output
+*.aux
+*.synctex.gz
+_minted-*/
+
+# Large files (> 5 MB) need an explicit decision
+*.zip
+*.gz
