@@ -1,0 +1,263 @@
+%--------------------------------------------------------------------------
+%  Final Report (single file, XeLaTeX) -- same template as the class
+%  assignment reports.   Compile: xelatex main.tex  (twice)
+%--------------------------------------------------------------------------
+
+\documentclass[a4paper,11pt]{article}
+
+% -------------------- Report Info (edit here) --------------------
+\newcommand{\StudentName}{Mahan Majlesi}
+\newcommand{\StudentID}{402170516}
+\newcommand{\CourseName}{ASIC/FPGA System Design (25-776)}
+\newcommand{\CourseProfessor}{Farshad Baharvand}
+\newcommand{\AssignmentTitle}{Final Report: Semester Roadmap}
+\newcommand{\AssignmentDate}{Spring 2025--2026}
+\newcommand{\University}{Sharif University of Technology}
+\newcommand{\Department}{Department of Electrical Engineering}
+
+% -------------------- Packages --------------------
+\usepackage{amssymb,amsmath}
+\usepackage{graphicx}
+\usepackage[margin=2.2cm,headheight=14pt]{geometry}
+\usepackage{tabularx,booktabs,array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{float}
+\usepackage[colorlinks,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{fontspec}   % XeLaTeX
+\setmainfont{Times New Roman}
+\setmonofont[Scale=MatchLowercase]{Menlo}
+
+\linespread{1.15}
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+\sloppy
+\setlist{itemsep=0.2em,topsep=0.3em}
+\renewcommand{\arraystretch}{1.3}
+\renewcommand{\labelitemi}{$\bullet$}
+
+% -------------------- Look --------------------
+\definecolor{accent}{HTML}{1F4E79}
+\titleformat{\section}{\large\bfseries\color{accent}}{}{0pt}{}[\vspace{-0.9em}{\color{accent}\rule{\linewidth}{0.6pt}}]
+\titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{1.2em}{0.6em}
+\titlespacing*{\subsection}{0pt}{0.8em}{0.3em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[R]{\small \CourseName}
+\fancyhead[L]{\small \StudentName\ -- \StudentID}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% -------------------- Commands --------------------
+\newcommand{\code}[1]{\texttt{\small\detokenize{#1}}}   % inline code / signal names
+\newcommand{\stage}[1]{\section{#1}}                    % one section per stage
+
+% -------------------- Header Block --------------------
+\newcommand{\AssignmentHeader}{%
+  \thispagestyle{empty}%
+  \begin{minipage}[c]{0.15\linewidth}
+    \includegraphics[width=\linewidth]{logo.png}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.8\linewidth}
+    {\small \University\ -- \Department}\\[0.2em]
+    {\Large\bfseries\color{accent} \AssignmentTitle}\\[0.3em]
+    \begin{tabular}{@{}ll@{\hspace{2em}}ll@{}}
+      Name: & \textbf{\StudentName} & Student ID: & \textbf{\StudentID}\\
+      Course: & \textbf{\CourseName} & Instructor: & \textbf{\CourseProfessor}\\
+      Semester: & \AssignmentDate & & \\
+    \end{tabular}
+  \end{minipage}
+  \par\vspace{0.5em}{\color{accent}\rule{\linewidth}{1.2pt}}\par\vspace{0.5em}%
+}
+
+\begin{document}
+\AssignmentHeader
+
+% ==================================================================
+\stage{1. Overview of the Semester}
+
+The course followed one thread: start from the basic building blocks of a Verilog design, learn which coding habits are safe for synthesis, and finish by building and verifying a complete block that could go through an ASIC flow. The work consisted of five homework assignments and one final project. Each stage reused tools and habits from the previous one: the same simulator, a testbench written for every design, and a written report.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\bfseries}p{0.9cm} p{3.6cm} X}
+  \toprule
+  Stage & Topic & Main skill practised \\
+  \midrule
+  HW1 & Register file & Structural vs.\ RTL modelling; tri-state buses; \code{X}/\code{Z} handling \\
+  HW2 & Counter and 7-segment display & Blocking vs.\ non-blocking assignments; sensitivity lists \\
+  HW3 & Parameterized LFSR & \code{generate} constructs; tasks and functions; self-checking tests \\
+  HW4 & Serial transceiver & Moore FSM style; signed arithmetic in SystemVerilog \\
+  HW5 & Timing analysis & Setup/hold, critical path, clock skew; simulator limits \\
+  Project & Dual-RO temperature engine & Multi-module design, clock-domain crossing, fixed-point output, sweep-based verification \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+All simulations were run with Icarus Verilog (\code{iverilog}/\code{vvp}). The reports for HW1--HW5 were written in Persian and are included as PDFs in each project folder; this document summarizes the whole path in English and adds the reasoning behind the design choices.
+
+% ==================================================================
+\stage{2. HW1 -- Register File: Structural vs.\ RTL}
+
+\subsection{Goal and task}
+Build a small register file (four words of four bits) that shares one bidirectional data bus for reading and writing, in two ways, and compare the styles. The comparison covers code size, ease of change, and how each style treats unknown (\code{X}) and high-impedance (\code{Z}) values.
+
+\subsection{What was built}
+\begin{itemize}
+  \item \textbf{Structural version} (\code{structural.v}): a 2-to-4 decoder produces one write-enable per register; four \code{reg_4bit} instances (asynchronous reset) store the data; a 4-to-1 multiplexer selects the register to read; a tri-state buffer drives the bus only when reading and not in reset. The \code{default} branches of the decoder and multiplexer return \code{X}, so an unknown address propagates visibly instead of writing somewhere by accident.
+  \item \textbf{RTL version} (\code{RTL.v}): one memory array, one clocked block for reset and write, and one conditional \code{assign} for the read path. Because behavioural code does not propagate \code{X} on its own, the unknown-address case has to be written explicitly.
+  \item \textbf{Testbench} (\code{tb_register_file.v}): the bus is driven through a second tri-state driver (\code{tb_drive}) so that the testbench and the design never fight over the wire. A single compile-time switch (\code{USE_RTL}) selects which version is tested. Phases: write all four registers, read back and compare with \code{===} (so \code{X} and \code{Z} are compared exactly), unknown-address test, and a bus-contention test.
+\end{itemize}
+
+\subsection{Result and takeaway}
+Both versions pass the same tests, including \code{X} propagation and releasing the bus. The report records that the RTL version is much shorter and easier to scale (change a parameter instead of rewriting instances), while the structural version makes the hardware explicit and handles \code{X}/\code{Z} naturally through its gates. Lesson carried forward: always write the testbench so it can check \code{X}/\code{Z}, not only the 0/1 values.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figs/hw1-structural-sim.png}
+  \caption{HW1: waveform of the structural register file (write, read, unknown address, bus release).}
+\end{figure}
+
+% ==================================================================
+\stage{3. HW2 -- Counter and 7-Segment Display: Coding Pitfalls}
+
+\subsection{Goal and task}
+Implement a small system and use it to study mistakes that look harmless in simulation but are dangerous in real designs. The assignment had four parts, A to D.
+
+\subsection{Part A -- base design}
+Three modules: a 4-bit up/down counter (asynchronous active-low reset, synchronous load that has priority over counting, count enable), a combinational 7-segment decoder for hexadecimal digits, and a top module that wires them together. The testbench uses tasks to count up and down and checks the segment pattern against the expected digit. The simulated sequence includes reset, counting up to 8, holding with the enable off, counting down, and reloading.
+
+\subsection{Part B -- blocking assignments in a clocked block}
+All \code{<=} in the clocked block were replaced by \code{=}. In this small design the waveforms are identical, because only one process reads the counter. The report explains that the danger appears in larger designs: with several processes sharing a signal, execution order is undefined and a race can appear, and synthesis tools may treat the signal differently. The rule adopted: use \code{<=} in every edge-triggered block.
+
+\subsection{Part C -- sensitivity lists}
+The decoder was rewritten as an \code{always} block, first with a hand-written list (\code{always @(Hex)}) and then with \code{always @(*)}. A hand-written list can silently miss a signal; \code{@(*)} cannot. For purely combinational logic without state, a continuous \code{assign} states the intent most clearly and is the preferred form.
+
+\subsection{Part D -- mixing blocking and non-blocking}
+A helper variable \code{next_out} was computed with a blocking assignment and then copied to \code{out} with a non-blocking one. When the copy is placed \emph{before} the computation (\code{mixed_before.v}), \code{out} receives the previous cycle's value and the counter advances only every second cycle; the report shows a cycle-by-cycle table that matches the simulation. With the correct order (\code{mixed.v}) the counter behaves normally. The takeaway is that the result depends on line order, which is exactly what a hardware description should not do. The clean pattern is a separate combinational block for the next value and a clocked block that only registers it, which is the same pattern used later for FSMs.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figs/hw2-basic.png}
+  \caption{HW2: waveform of the base design.}
+\end{figure}
+
+% ==================================================================
+\stage{4. HW3 -- Parameterized LFSR with \texttt{generate}}
+
+\subsection{Goal and task}
+Learn compile-time configuration (\code{generate}) by building a linear-feedback shift register whose width and tap positions are parameters, then verify it automatically.
+
+\subsection{What was built}
+\begin{itemize}
+  \item \textbf{Part A -- \code{lfsr}} (\code{WIDTH}, \code{TAPS}): a \code{generate for} loop masks the state with the tap vector and a reduction XOR forms the feedback bit; the register shifts right with the feedback entering at the top. Reset and invalid (all-zero) loads go to the all-ones state, avoiding the lock-up state. Standard polynomials were used: $x^4{+}x^3{+}1$, $x^8{+}x^6{+}x^5{+}x^4{+}1$ and $x^{16}{+}x^{14}{+}x^{13}{+}x^{11}{+}1$.
+  \item \textbf{Part B -- configuration selection}: \code{lfsr_top} picks the 4-, 8- or 16-bit variant with \code{generate if}; a second version uses \code{generate case} (bonus). For three numbered options \code{case} reads better; \code{if} is better for conditions such as \code{WIDTH > 16}.
+  \item \textbf{Part C -- testbench}: a hand-computed golden sequence for the 8-bit LFSR starting at \code{10101010} (21 steps) is compared against the design by tasks, which count errors and print a verdict. The final run reports zero errors.
+  \item \textbf{Part D -- analysis}: \code{generate} is resolved at elaboration time, so it adds no hardware; unused branches disappear and loops unroll into the same netlist as hand-written instances. A function (\code{is_valid_state}) was chosen over a task because it returns a value, takes no simulation time, and can be used inside expressions.
+\end{itemize}
+
+\subsection{Takeaway}
+Parameterization removes repeated code (for example 32 hand-written masking lines for a 32-bit LFSR) without costing area, and a golden-sequence testbench with tasks gives a clear pass/fail instead of a waveform to inspect by eye.
+
+% ==================================================================
+\stage{5. HW4 -- Moore FSM Serial Transceiver}
+
+\subsection{Goal and task}
+Design a minimal serial link as two finite-state machines and verify that signed 4-bit values survive the trip. The work began with two pre-lab questions: the range of 4-bit two's-complement numbers ($-8$ to $+7$) and why relational operators are unsigned by default (so \code{4'b1111 > 4'b0011} is true unless the operands are declared \code{signed} or wrapped in \code{$signed()}); and the meaning of \code{`timescale 1ns/1ps}.
+
+\subsection{What was built}
+\begin{itemize}
+  \item \textbf{Transmitter} (\code{tx_fsm.sv}): states \code{IDLE}, \code{START}, \code{BIT0}--\code{BIT3}, \code{STOP}. It follows the three-block Moore style: one clocked block for the state register, one combinational block for the next state (with a default assignment to avoid latches), one combinational block for the output. Data is latched when a transfer starts, so the frame stays stable even if the input changes mid-frame. The line idles high and the least significant bit is sent first.
+  \item \textbf{Receiver} (\code{rx_fsm.sv}): the same state style plus a shift register. Since both machines run on one clock, the receiver state trails the wire by one cycle; the shift enable was therefore aligned to the states \code{START} to \code{BIT2}. This one-cycle offset was the key debugging point of the assignment and is documented in the code and in the timing diagram of the report.
+  \item \textbf{Testbench} (\code{tb_transceiver.sv}): a 50\,MHz clock, TX wired to RX, and six test values: $+3$, $-1$, $0$, $-8$, $+7$, $-4$ (positive, negative, zero, minimum, maximum). Operands are \code{signed}, so negative values compare correctly. Result: \code{6/6 PASS}.
+\end{itemize}
+
+\subsection{Takeaway}
+Separating state, next-state and output logic makes each piece easy to check against the state diagram. Signedness must be decided at the declarations, not patched at the comparison.
+
+% ==================================================================
+\stage{6. HW5 -- Timing Analysis of a Shift Register}
+
+\subsection{Goal and task}
+Move from functional correctness to timing. A 4-bit shift register (four flip-flops, one AND gate, one XOR gate, and a clock generator with an adjustable skew) was provided by the instructor. The task was to write a testbench, compute the critical path by hand, find the maximum clock frequency in simulation, and study positive and negative clock skew.
+
+\subsection{Parameters and hand calculation}
+Given values: clock-to-Q 0.8\,ns, setup 0.5\,ns, hold 0.4\,ns, gate delay 0.6\,ns. Of five flip-flop-to-flip-flop paths, four pass through a gate and have a delay of $0.8+0.6+0.5=1.9$\,ns, a four-way tie for the critical path; the direct wire path is 1.3\,ns. Hence $T_{\min}=1.9$\,ns ($\approx$526\,MHz). The hold margin is smallest (0.4\,ns) on the direct wire path, since it has no gate delay.
+
+\subsection{Simulation and findings}
+\begin{itemize}
+  \item The testbench takes \code{PERIOD} and \code{SKEW} from the command line. A shell script sweeps the period and compares the output sequence with a known-good run.
+  \item Icarus Verilog does not evaluate \code{$setup}/\code{$hold} checks, so the sweep finds only the \emph{functional} limit, at 1.4\,ns. The difference from the 1.9\,ns hand result is exactly the 0.5\,ns setup time: the simulator accepts data that arrives just before the clock edge, real silicon does not.
+  \item \textbf{Positive skew (+0.3\,ns)} gave no gain in clock frequency, because the critical path is late-to-late and skew cancels on it; only early-to-late paths gained margin.
+  \item \textbf{Negative skew ($-0.5$\,ns)}: the formula predicts a small hold violation (0.1\,ns) on the direct wire path, but simulation showed the late clock stuck at unknown for every period. The cause is the provided clock generator, which models skew with a delay in a non-blocking assignment and cannot represent a negative delay. Setting skew back to 0 restored the reference behaviour. Further tests at $-0.1$ and $-0.001$\,ns failed the same way, so the effect depends on the sign, not the size.
+\end{itemize}
+
+\subsection{Takeaway}
+Hand analysis and simulation answer different questions, and neither alone is enough. Hold violations do not depend on clock frequency. Tool limits (here the unsupported timing checks and the negative-delay model) must be understood before trusting a result, and any result that disagrees with the formula needs a root cause rather than a re-run.
+
+% ==================================================================
+\stage{7. Final Project -- Dual Ring-Oscillator Temperature Engine}
+
+\subsection{Goal}
+The project brings the earlier skills together in one block: a digital engine that measures a temperature-dependent ring-oscillator (RO) clock against a fixed main clock and reports their ratio as a fixed-point number. The project specification was not part of the files I kept, so the description below comes from the source code and the testbenches.
+
+\subsection{Architecture}
+\begin{itemize}
+  \item \textbf{Control FSM} (Moore, in \code{dual_ro_temp_engine.sv}): \code{IDLE} $\rightarrow$ \code{SETTLE} $\rightarrow$ \code{GATE} $\rightarrow$ \code{COMPUTE} $\rightarrow$ \code{RESULT}. A start pulse \code{meas_en} enables the temperature RO; the engine waits \code{settle_cycles} main-clock cycles for it to stabilize, then keeps a gate open for \code{gate_width} cycles, computes the result, and raises \code{valid} for one cycle. \code{busy} is high in every state except \code{IDLE}.
+  \item \textbf{Gate/settle counter} (\code{counter.v}): counts main-clock cycles to a threshold, shared between the settle and gate phases through a threshold multiplexer, and raises \code{done}.
+  \item \textbf{Clock-domain crossing} (\code{cdc_2ff_sync.v}): the gate signal is generated in the main-clock domain but must control a counter in the RO domain, so it passes through a two-flip-flop synchronizer.
+  \item \textbf{RO counter} (\code{temp_counter.v}): counts RO cycles while the synchronized gate is active.
+  \item \textbf{Divider by shifting} (\code{divider_shifter.sv}): because the gate length is a power of two, the ratio count/gate is obtained by a left shift of $\mathrm{FRAC\_BITS}-\log_2(\mathrm{GATE\_VAL})$ instead of a hardware divider, giving a Q4.16 value. A start-up check warns if the gate width is not a power of two.
+  \item \textbf{Debug switch} (\code{debug_defines.svh}): an optional \code{DEBUG} macro enables trace messages in all modules.
+\end{itemize}
+
+With the default parameters (gate of 32768 main-clock cycles, main clock 131.072\,kHz) the gate lasts 0.25\,s. A temperature RO between 50 and 500\,kHz gives at most about 125\,000 counts, which fits the 17-bit counter, and a ratio below 4, which fits the four integer bits of Q4.16. These figures are my own arithmetic from the parameters, not taken from a specification.
+
+\subsection{Verification}
+Four testbenches were written:
+\begin{itemize}
+  \item \code{tb_extended.sv}: sweeps the RO frequency from 50 to 500\,kHz in 1000 points. For each point it computes the expected ratio with a golden model and checks that the ratio is within 2 LSB, that \code{busy} rises after \code{meas_en}, stays high until \code{valid}, and is high during \code{valid}, and that \code{valid} lasts one cycle. Failing frequencies are collected and printed in a final report.
+  \item \code{tb_extended_general.sv}: the same idea with the widths given as plain parameters, so other configurations can be tried.
+  \item \code{tb_dual_ro_temp_engine.sv}: runs three fixed RO frequencies (500, 200 and 50\,kHz) against the same golden model; a comment in the source notes the intended temperature calibration (200\,kHz at 25\,\textdegree C, 5000\,ppm/\textdegree C), but the test itself is specified in frequencies.
+  \item \code{tb_dual_ro_temp_engine.v}: an early outline in plain Verilog; it lists the intended checks as comments and does not compile.
+\end{itemize}
+The \code{.sv} testbenches are set up for post-synthesis simulation with a TSMC 180\,nm library and a synthesized netlist, which indicates that the design was taken through a synthesis flow.
+
+\subsection{Status}
+The design sources elaborate with Icarus Verilog. I did not run the testbenches for this report: they need files that are not in the repository (the \code{defines.svh} header, the technology library and the netlist). No simulation result for the project is therefore claimed here.
+
+% ==================================================================
+\stage{8. How the Pieces Connect}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\bfseries}p{3.3cm} X}
+  \toprule
+  Idea & Where it was learned and where it came back \\
+  \midrule
+  Non-blocking in clocked blocks & HW2 (the bug experiments) $\rightarrow$ every later sequential block \\
+  Separate next-state logic & HW2 part D $\rightarrow$ HW4 three-block FSMs $\rightarrow$ project FSM \\
+  \code{X}/\code{Z}-aware checking & HW1 testbench $\rightarrow$ strict \code{===} comparisons in later testbenches \\
+  Parameterization & HW3 \code{generate} $\rightarrow$ parameter-driven widths in the project \\
+  Self-checking tests & HW3 golden sequence $\rightarrow$ HW4 loop-back $\rightarrow$ project sweep with a golden model \\
+  Timing and clock domains & HW5 skew/setup/hold $\rightarrow$ the synchronizer in the project \\
+  Know the tool's limits & HW4 compiler notices, HW5 unsupported timing checks \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+% ==================================================================
+\stage{9. Tools, Repository and Open Items}
+
+\begin{itemize}
+  \item \textbf{Tools:} Verilog-2001 and SystemVerilog, Icarus Verilog (\code{-g2012}), a shell script for sweeps, XeLaTeX for the reports.
+  \item \textbf{Repository layout:} one folder per stage with \code{src}, \code{tb} and \code{docs}, each with its own README and run commands. HW1--HW4 were verified to simulate from this layout.
+  \item \textbf{Not included:} lecture slides, assignment sheets and the instructor-provided RTL of HW5; therefore the HW5 testbench cannot be run from the repository alone.
+  \item \textbf{Open items:} the project testbenches need their external files to run; the early project testbench outline is unfinished.
+\end{itemize}
+
+\end{document}

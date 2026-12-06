@@ -9,7 +9,7 @@
 - `src/temp_counter.v` – counts RO clock cycles while the synchronized gate is active.
 - `src/divider_shifter.sv` – replaces division with a left shift (`temp_cnt << (FRAC_BITS − log2(GATE_VAL))`), which assumes a power-of-two gate width.
 - `src/debug_defines.svh` – `` `define DEBUG`` switch for optional `$display` tracing.
-- `tb/` – four testbenches: a frequency-sweep/golden-model testbench (`tb_extended.sv`), a general-parameter variant (`tb_extended_general.sv`), a temperature-mapped test (`tb_dual_ro_temp_engine.sv`, RO frequency derived from temperature), and an early outline (`tb_dual_ro_temp_engine.v`). They check `busy`/`valid` behaviour and the ratio against a golden model. The main clock is 131.072 kHz.
+- `tb/` – four testbenches: a frequency-sweep/golden-model testbench (`tb_extended.sv`), a general-parameter variant (`tb_extended_general.sv`), a three-frequency test (`tb_dual_ro_temp_engine.sv`: 500, 200 and 50 kHz; a comment notes the intended temperature calibration), and an early outline (`tb_dual_ro_temp_engine.v`). They check `busy`/`valid` behaviour and the ratio against a golden model. The main clock is 131.072 kHz.
 
 **Tools.** SystemVerilog; the `.sv` testbenches are written for post-synthesis simulation (TSMC 180 nm library + synthesized netlist), which are not part of this repository.
 

@@ -24,7 +24,7 @@ The course covers digital design in Verilog/SystemVerilog for FPGA and ASIC flow
 | 5 | [`05-timing-analysis`](05-timing-analysis) | Setup/hold and clock-skew analysis of a small shift-register circuit, using hand calculation and simulation sweeps. |
 | 6 | [`06-dual-ro-temp-engine`](06-dual-ro-temp-engine) | Digital measurement engine that compares a temperature-dependent ring-oscillator clock against a fixed clock. |
 
-Each project folder has its own README with a summary, structure, and run instructions.
+Each project folder has its own README with a summary, structure, and run instructions. A longer write-up of how the semester progressed is in [`report/main.pdf`](report/main.pdf) (LaTeX source in `report/`).
 
 ## Tools and technologies
 

@@ -10,7 +10,7 @@
 
 **Implementation**
 - `src/basic.v` – `up_down_counter` (4-bit, async active-low reset, synchronous load with priority, enable, up/down), `seven_seg_decoder` (hex digit → segments a–g, combinational), and `top_module` connecting them.
-- `src/variants/` – the experimental versions: `bug.v` (blocking assignments), `procedural.v` / `procedural_star.v` (`always @(Hex)` vs. `always @(*)`), `mixed_before.v` / `mixed.v` (different ordering of blocking and non-blocking statements).
+- `src/variants/` – the experimental versions: `bug.v` (blocking assignments), `procedural.v` / `procedural_star.v` (`always @(Hex)` vs. `always @(*)`), `mixed_before.v` (non-blocking copy placed before the blocking computation: the counter advances every second cycle) and `mixed.v` (correct order).
 - `tb/tb_counter_display.v` – testbench built on tasks that step the counter up/down and sample the display.
 - `docs/` – report (`report.pdf`, Persian) and waveform screenshots for each experiment.
 
